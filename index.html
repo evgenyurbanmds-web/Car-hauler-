@@ -901,7 +901,9 @@ function weekLabel(ws){
   return ws.getDate() + ' ' + MONTHS_SHORT[ws.getMonth()] + ' – ' + we.getDate() + ' ' + MONTHS_SHORT[we.getMonth()];
 }
 /* Неделя считается по СОБЫТИЯМ всех рейсов (включая активный), а не по дате
-   старта рейса: выручка — по дате выгрузки машины, топливо — по дате заправки,
+   старта рейса. Выручка машины относится к неделе её ПИКАПА и засчитывается,
+   когда машина выгружена: пока хоть одна машина недели на борту, неделя не
+   закрыта (её сумма и «на борту» видны отдельно). Топливо — по дате заправки,
    мили отрезка — по дате события, которым отрезок заканчивается. Так один
    длинный рейс (тур из дома до дома) режется на отчётные недели, а итоги
    самого рейса по-прежнему видны на экране Trip и в деталях рейса. */
@@ -909,7 +911,7 @@ function aggregateWeek(wsMs, mode){
   const out = { trips: [], revenue: 0, miles: 0, emptyMiles: 0, fuelCost: 0, profit: 0,
                 grossMi: 0, fuelMi: 0, profitMi: 0, cars: 0,
                 gallons: 0, galCost: 0, pricePerGal: null, mpg: null, fuelMin: null, fuelMax: null,
-                drops: [] };
+                drops: [], pendingCars: 0, pendingRevenue: 0 };
   const weMs = addDays(new Date(wsMs), 7).getTime();
   const inWeek = ts => ts != null && ts >= wsMs && ts < weMs;
   const all = [];
@@ -936,23 +938,28 @@ function aggregateWeek(wsMs, mode){
         prevOdo = e.odo;
       }
       if (e.type === 'pickup') onboard++;
-      if (e.type === 'drop') {
-        onboard = Math.max(0, onboard - 1);
-        if (wk) {
-          const car = e.carId ? carById[e.carId] : null;
-          const rate = car ? num(car.rate) : 0;
-          out.revenue += rate;
-          out.cars++;
-          out.drops.push({ name: car ? car.name : '—', to: e.label || (car ? car.dropLabel : ''), rate });
-          contributed = true;
-        }
-      }
+      if (e.type === 'drop') onboard = Math.max(0, onboard - 1);
       if (e.type === 'fuel' && wk) {
         out.fuelCost += num(e.amount);
         if (num(e.gallons) > 0) { out.gallons += num(e.gallons); out.galCost += num(e.amount); }
         (perTrip[t.id] = perTrip[t.id] || { mi: 0, fuel: 0, route: tripRouteText(t) }).fuel += num(e.amount);
         contributed = true;
       }
+    });
+    t.cars.forEach(c => {
+      const pk = evs.find(e => e.type === 'pickup' && e.carId === c.id);
+      if (!pk || !inWeek(pk.ts)) return;
+      const dp = evs.find(e => e.type === 'drop' && e.carId === c.id);
+      if (dp) {
+        out.revenue += num(c.rate);
+        out.cars++;
+        out.drops.push({ name: c.name, to: dp.label || c.dropLabel || '', rate: num(c.rate), delivered: true });
+      } else {
+        out.pendingCars++;
+        out.pendingRevenue += num(c.rate);
+        out.drops.push({ name: c.name, to: '', rate: num(c.rate), delivered: false });
+      }
+      contributed = true;
     });
     if (contributed) out.trips.push(t);
   });
@@ -994,7 +1001,9 @@ function renderDashboard(){
   const agg = aggregateWeek(selMs, mode);
   const prev = aggregateWeek(addDays(sel, -7).getTime(), mode);
   $('dashWeekLabel').textContent = weekLabel(sel);
-  $('dashWeekSub').textContent = agg.cars ? 'выгружено машин: ' + agg.cars : (agg.trips.length ? 'выгрузок на этой неделе нет' : 'нет данных за эту неделю');
+  $('dashWeekSub').textContent = agg.pendingCars
+    ? 'неделя не закрыта: на борту ещё ' + agg.pendingCars + ' с этой недели (' + money(agg.pendingRevenue) + ')'
+    : (agg.cars ? 'выгружено машин: ' + agg.cars : (agg.trips.length ? 'машин с этой недели пока нет' : 'нет данных за эту неделю'));
   $('dGross').textContent = moneyMi(agg.grossMi);
   $('dGross').className = 'hero-num' + (agg.miles > 0 ? ' ' + pmCls(agg.grossMi, 'trip') : '');
   $('dGrossSub').textContent = 'выручка ' + money(agg.revenue) + ' · ' + Math.round(agg.miles).toLocaleString('en-US') + ' миль';
@@ -1042,11 +1051,12 @@ function renderDashboard(){
   const keys = Object.keys(weekKeys).map(Number).sort((a, b) => b - a);
   $('dHistory').innerHTML = keys.length ? keys.map(wsMs => {
     const g = aggregateWeek(wsMs, mode);
-    const dropLines = g.drops.map(d =>
-      '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' → ' + esc(d.to || '—') + ' · <b>' + money(d.rate) + '</b></div>').join('');
+    const dropLines = g.drops.map(d => d.delivered
+      ? '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' → ' + esc(d.to || '—') + ' · <b>' + money(d.rate) + '</b></div>'
+      : '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' · на борту · <b>' + money(d.rate) + '</b></div>').join('');
     return '<div class="weekhead"><div class="wt">' + weekLabel(new Date(wsMs)) + '</div>' +
       '<div class="wv">итого <b>' + money(g.revenue) + '</b> · грязная <b class="' + pmCls(g.grossMi, 'trip') + '">' + moneyMi(g.grossMi) + '</b></div></div>' +
-      (dropLines || '<div class="sub">Выгрузок нет</div>');
+      (dropLines || '<div class="sub">Машин нет</div>');
   }).join('') : '<div class="empty">Данных пока нет</div>';
 }
 
