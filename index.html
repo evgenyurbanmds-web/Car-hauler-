@@ -900,25 +900,69 @@ function weekLabel(ws){
   if (ws.getMonth() === we.getMonth()) return ws.getDate() + '–' + we.getDate() + ' ' + MONTHS_SHORT[ws.getMonth()];
   return ws.getDate() + ' ' + MONTHS_SHORT[ws.getMonth()] + ' – ' + we.getDate() + ' ' + MONTHS_SHORT[we.getMonth()];
 }
+/* Неделя считается по СОБЫТИЯМ всех рейсов (включая активный), а не по дате
+   старта рейса: выручка — по дате выгрузки машины, топливо — по дате заправки,
+   мили отрезка — по дате события, которым отрезок заканчивается. Так один
+   длинный рейс (тур из дома до дома) режется на отчётные недели, а итоги
+   самого рейса по-прежнему видны на экране Trip и в деталях рейса. */
 function aggregateWeek(wsMs, mode){
   const out = { trips: [], revenue: 0, miles: 0, emptyMiles: 0, fuelCost: 0, profit: 0,
                 grossMi: 0, fuelMi: 0, profitMi: 0, cars: 0,
-                gallons: 0, galCost: 0, pricePerGal: null, mpg: null, fuelMin: null, fuelMax: null };
-  app.trips.forEach(t => {
-    if (t.startedAt != null && weekStartOf(t.startedAt, mode).getTime() === wsMs) out.trips.push(t);
+                gallons: 0, galCost: 0, pricePerGal: null, mpg: null, fuelMin: null, fuelMax: null,
+                drops: [] };
+  const weMs = addDays(new Date(wsMs), 7).getTime();
+  const inWeek = ts => ts != null && ts >= wsMs && ts < weMs;
+  const all = [];
+  if (app.current) all.push(app.current);
+  (app.trips || []).forEach(t => all.push(t));
+  const perTrip = {};
+  all.forEach(t => {
+    const carById = {};
+    t.cars.forEach(c => { carById[c.id] = c; });
+    let onboard = 0, prevOdo = null, contributed = false;
+    const evs = t.events.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    evs.forEach(e => {
+      const wk = inWeek(e.ts);
+      if (Number.isFinite(e.odo)) {
+        if (prevOdo != null) {
+          const d = Math.max(0, e.odo - prevOdo);
+          if (wk && d > 0) {
+            out.miles += d;
+            if (onboard === 0) out.emptyMiles += d;
+            (perTrip[t.id] = perTrip[t.id] || { mi: 0, fuel: 0, route: tripRouteText(t) }).mi += d;
+            contributed = true;
+          }
+        }
+        prevOdo = e.odo;
+      }
+      if (e.type === 'pickup') onboard++;
+      if (e.type === 'drop') {
+        onboard = Math.max(0, onboard - 1);
+        if (wk) {
+          const car = e.carId ? carById[e.carId] : null;
+          const rate = car ? num(car.rate) : 0;
+          out.revenue += rate;
+          out.cars++;
+          out.drops.push({ name: car ? car.name : '—', to: e.label || (car ? car.dropLabel : ''), rate });
+          contributed = true;
+        }
+      }
+      if (e.type === 'fuel' && wk) {
+        out.fuelCost += num(e.amount);
+        if (num(e.gallons) > 0) { out.gallons += num(e.gallons); out.galCost += num(e.amount); }
+        (perTrip[t.id] = perTrip[t.id] || { mi: 0, fuel: 0, route: tripRouteText(t) }).fuel += num(e.amount);
+        contributed = true;
+      }
+    });
+    if (contributed) out.trips.push(t);
   });
-  out.trips.forEach(t => {
-    const m = computeMetrics(t);
-    out.revenue += m.revenue; out.miles += m.miles; out.emptyMiles += m.emptyMiles;
-    out.fuelCost += m.fuelCost; out.cars += t.cars.length;
-    if (m.miles > 0) {
-      const item = { mi: m.fuelCost / m.miles, route: tripRouteText(t) };
+  Object.keys(perTrip).forEach(id => {
+    const p = perTrip[id];
+    if (p.mi > 0 && p.fuel > 0) {
+      const item = { mi: p.fuel / p.mi, route: p.route };
       if (!out.fuelMin || item.mi < out.fuelMin.mi) out.fuelMin = item;
       if (!out.fuelMax || item.mi > out.fuelMax.mi) out.fuelMax = item;
     }
-    t.events.forEach(e => {
-      if (e.type === 'fuel' && num(e.gallons) > 0) { out.gallons += num(e.gallons); out.galCost += num(e.amount); }
-    });
   });
   out.profit = out.revenue - out.fuelCost;
   if (out.miles > 0) {
@@ -950,7 +994,7 @@ function renderDashboard(){
   const agg = aggregateWeek(selMs, mode);
   const prev = aggregateWeek(addDays(sel, -7).getTime(), mode);
   $('dashWeekLabel').textContent = weekLabel(sel);
-  $('dashWeekSub').textContent = agg.trips.length ? 'рейсов: ' + agg.trips.length : 'нет завершённых рейсов';
+  $('dashWeekSub').textContent = agg.cars ? 'выгружено машин: ' + agg.cars : (agg.trips.length ? 'выгрузок на этой неделе нет' : 'нет данных за эту неделю');
   $('dGross').textContent = moneyMi(agg.grossMi);
   $('dGross').className = 'hero-num' + (agg.miles > 0 ? ' ' + pmCls(agg.grossMi, 'trip') : '');
   $('dGrossSub').textContent = 'выручка ' + money(agg.revenue) + ' · ' + Math.round(agg.miles).toLocaleString('en-US') + ' миль';
@@ -986,22 +1030,24 @@ function renderDashboard(){
   $('fPrice').textContent = agg.pricePerGal != null ? moneyMi(agg.pricePerGal) : '—';
   $('fMpg').textContent = agg.mpg != null ? agg.mpg.toFixed(1) : '—';
   $('fNote').style.display = agg.gallons > 0 ? 'none' : 'block';
-  // История, сгруппированная по неделям
-  const groups = {};
-  app.trips.forEach(t => {
-    if (t.startedAt == null) return;
-    const ws = weekStartOf(t.startedAt, mode).getTime();
-    (groups[ws] = groups[ws] || []).push(t);
-  });
-  const keys = Object.keys(groups).map(Number).sort((a, b) => b - a);
+  // История по неделям: недели, в которых были события; под каждой —
+  // выгрузки этой недели (машина, куда, ставка).
+  const weekKeys = {};
+  const allT = [];
+  if (app.current) allT.push(app.current);
+  (app.trips || []).forEach(t => allT.push(t));
+  allT.forEach(t => t.events.forEach(e => {
+    if (e.ts != null) weekKeys[weekStartOf(e.ts, mode).getTime()] = true;
+  }));
+  const keys = Object.keys(weekKeys).map(Number).sort((a, b) => b - a);
   $('dHistory').innerHTML = keys.length ? keys.map(wsMs => {
     const g = aggregateWeek(wsMs, mode);
-    const tripsSorted = groups[wsMs].slice().sort((a, b) => b.startedAt - a.startedAt);
+    const dropLines = g.drops.map(d =>
+      '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' → ' + esc(d.to || '—') + ' · <b>' + money(d.rate) + '</b></div>').join('');
     return '<div class="weekhead"><div class="wt">' + weekLabel(new Date(wsMs)) + '</div>' +
       '<div class="wv">итого <b>' + money(g.revenue) + '</b> · грязная <b class="' + pmCls(g.grossMi, 'trip') + '">' + moneyMi(g.grossMi) + '</b></div></div>' +
-      tripsSorted.map(t => tripCardHtml(t, true)).join('');
-  }).join('') : '<div class="empty">Завершённых рейсов пока нет</div>';
-  bindTripCards($('dHistory'));
+      (dropLines || '<div class="sub">Выгрузок нет</div>');
+  }).join('') : '<div class="empty">Данных пока нет</div>';
 }
 
 /* ---------------- Детали рейса из истории ---------------- */
