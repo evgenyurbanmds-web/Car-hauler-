@@ -198,13 +198,6 @@
         </div>
         <button class="arrow" id="dashNext" aria-label="Следующая неделя">›</button>
       </div>
-      <div style="margin-top:12px">
-        <label class="flabel" style="margin-top:0">Неделя с:</label>
-        <div class="seg">
-          <button id="dashModeMon">Mon</button>
-          <button id="dashModeSun">Sun</button>
-        </div>
-      </div>
       <div class="hero">
         <div class="hero-label">ГРЯЗНАЯ МИЛЯ · НЕДЕЛЯ</div>
         <div class="hero-num" id="dGross">$0.00</div>
@@ -886,7 +879,7 @@ function renderMap(stateKey, elId, cardId, trip){
    Рейс относится к неделе своего старта (рейсы владельца целиком
    внутри одной недели). Считаются только завершённые рейсы. */
 const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
-function dashMode(){ return (app.settings && app.settings.weekStart === 'sun') ? 'sun' : 'mon'; }
+function dashMode(){ return 'mon'; }
 function weekStartOf(when, mode){
   const d = new Date(when); d.setHours(0, 0, 0, 0);
   const dow = d.getDay();
@@ -994,8 +987,6 @@ function deltaHtml(cur, prev, suffix){
 }
 function renderDashboard(){
   const mode = dashMode();
-  $('dashModeMon').classList.toggle('active', mode === 'mon');
-  $('dashModeSun').classList.toggle('active', mode === 'sun');
   const sel = dashSelectedStart();
   const selMs = sel.getTime();
   const agg = aggregateWeek(selMs, mode);
@@ -1457,8 +1448,6 @@ function init(){
   $('detailBack').addEventListener('click', () => showView('history'));
   $('dashPrev').addEventListener('click', () => { dashSelMs = addDays(dashSelectedStart(), -7).getTime(); renderDashboard(); });
   $('dashNext').addEventListener('click', () => { dashSelMs = addDays(dashSelectedStart(), 7).getTime(); renderDashboard(); });
-  $('dashModeMon').addEventListener('click', () => setWeekStartMode('mon'));
-  $('dashModeSun').addEventListener('click', () => setWeekStartMode('sun'));
   $('btnExport').addEventListener('click', exportData);
   $('btnImport').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', e => { importDataFromFile(e.target.files && e.target.files[0]); e.target.value = ''; });
