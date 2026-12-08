@@ -133,7 +133,10 @@
 <div class="wrap">
   <div class="top">
     <div class="brand">🚛 Car hauler</div>
-    <div class="status" id="statusPill">Нет рейса</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button id="btnRefresh" style="padding:8px 14px;font-size:13px;border-radius:999px">↻ Обновить</button>
+      <div class="status" id="statusPill">Нет рейса</div>
+    </div>
   </div>
 
   <!-- ===================== MAIN VIEW ===================== -->
@@ -1438,6 +1441,7 @@ function init(){
   $('detailBack').addEventListener('click', () => showView('history'));
   $('dashPrev').addEventListener('click', () => { dashSelMs = addDays(dashSelectedStart(), -7).getTime(); renderDashboard(); });
   $('dashNext').addEventListener('click', () => { dashSelMs = addDays(dashSelectedStart(), 7).getTime(); renderDashboard(); });
+  $('btnRefresh').addEventListener('click', () => { location.replace(location.pathname + '?v=' + Date.now()); });
   $('btnExport').addEventListener('click', exportData);
   $('btnImport').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', e => { importDataFromFile(e.target.files && e.target.files[0]); e.target.value = ''; });
