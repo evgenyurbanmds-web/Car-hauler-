@@ -226,8 +226,8 @@
       <h2>Топливо · неделя</h2>
       <div class="grid" style="grid-template-columns:repeat(3,1fr)">
         <div class="metric"><span>Себест. мили · средняя</span><strong id="fAvg">—</strong><div class="per amber">&nbsp;</div></div>
-        <div class="metric"><span>Минимум</span><strong id="fMin">—</strong><div class="per amber" id="fMinRoute">&nbsp;</div></div>
-        <div class="metric"><span>Максимум</span><strong id="fMax">—</strong><div class="per amber" id="fMaxRoute">&nbsp;</div></div>
+        <div class="metric"><span>Минимум</span><strong id="fMin">—</strong><div class="per">&nbsp;</div></div>
+        <div class="metric"><span>Максимум</span><strong id="fMax">—</strong><div class="per">&nbsp;</div></div>
         <div class="metric"><span>Галлонов</span><strong id="fGal">—</strong><div class="per">&nbsp;</div></div>
         <div class="metric"><span>Средняя цена галлона</span><strong id="fPrice">—</strong><div class="per">&nbsp;</div></div>
         <div class="metric"><span>Расход, миль/галлон</span><strong id="fMpg">—</strong><div class="per">&nbsp;</div></div>
@@ -1026,9 +1026,7 @@ function renderDashboard(){
   // Топливо недели
   $('fAvg').textContent = agg.miles > 0 ? moneyMi(agg.fuelMi) : '—';
   $('fMin').textContent = agg.fuelMin ? moneyMi(agg.fuelMin.mi) : '—';
-  $('fMinRoute').textContent = agg.fuelMin ? agg.fuelMin.route : ' ';
   $('fMax').textContent = agg.fuelMax ? moneyMi(agg.fuelMax.mi) : '—';
-  $('fMaxRoute').textContent = agg.fuelMax ? agg.fuelMax.route : ' ';
   $('fGal').textContent = agg.gallons > 0 ? agg.gallons.toLocaleString('en-US') : '—';
   $('fPrice').textContent = agg.pricePerGal != null ? moneyMi(agg.pricePerGal) : '—';
   $('fMpg').textContent = agg.mpg != null ? agg.mpg.toFixed(1) : '—';
