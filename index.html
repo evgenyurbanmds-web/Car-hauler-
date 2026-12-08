@@ -233,7 +233,7 @@
     </div>
 
     <div class="card">
-      <h2>История по неделям</h2>
+      <h2>Машины недели</h2>
       <div id="dHistory"><div class="empty">Завершённых рейсов пока нет</div></div>
     </div>
 
@@ -317,7 +317,7 @@
 
     <!-- ВЫГРУЗКА -->
     <div class="sheet-sec" id="sheetDrop">
-      <div class="empty" id="dEmpty" style="display:none">Сейчас на борту нет машин — выгружать нечего.</div>
+      <div class="empty" id="dropEmptyMsg" style="display:none">Сейчас на борту нет машин — выгружать нечего.</div>
       <div id="dList"></div>
       <button class="cancelbtn sheet-cancel" id="dCancelList" style="margin-top:12px">Cancel</button>
       <div id="dFields" style="display:none">
@@ -1030,25 +1030,15 @@ function renderDashboard(){
   $('fPrice').textContent = agg.pricePerGal != null ? moneyMi(agg.pricePerGal) : '—';
   $('fMpg').textContent = agg.mpg != null ? agg.mpg.toFixed(1) : '—';
   $('fNote').style.display = agg.gallons > 0 ? 'none' : 'block';
-  // История по неделям: недели, в которых были события; под каждой —
-  // выгрузки этой недели (машина, куда, ставка).
-  const weekKeys = {};
-  const allT = [];
-  if (app.current) allT.push(app.current);
-  (app.trips || []).forEach(t => allT.push(t));
-  allT.forEach(t => t.events.forEach(e => {
-    if (e.ts != null) weekKeys[weekStartOf(e.ts, mode).getTime()] = true;
-  }));
-  const keys = Object.keys(weekKeys).map(Number).sort((a, b) => b - a);
-  $('dHistory').innerHTML = keys.length ? keys.map(wsMs => {
-    const g = aggregateWeek(wsMs, mode);
-    const dropLines = g.drops.map(d => d.delivered
-      ? '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' → ' + esc(d.to || '—') + ' · <b>' + money(d.rate) + '</b></div>'
-      : '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' · на борту · <b>' + money(d.rate) + '</b></div>').join('');
-    return '<div class="weekhead"><div class="wt">' + weekLabel(new Date(wsMs)) + '</div>' +
-      '<div class="wv">итого <b>' + money(g.revenue) + '</b> · грязная <b class="' + pmCls(g.grossMi, 'trip') + '">' + moneyMi(g.grossMi) + '</b></div></div>' +
-      (dropLines || '<div class="sub">Машин нет</div>');
-  }).join('') : '<div class="empty">Данных пока нет</div>';
+  // Машины недели: только выбранная стрелками неделя — её машины и итог.
+  // Чужие недели на этом экране не показываются (решение владельца 2026-12-08).
+  const dropLines = agg.drops.map(d => d.delivered
+    ? '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' → ' + esc(d.to || '—') + ' · <b>' + money(d.rate) + '</b></div>'
+    : '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' · на борту · <b>' + money(d.rate) + '</b></div>').join('');
+  $('dHistory').innerHTML =
+    '<div class="weekhead"><div class="wt">' + weekLabel(sel) + '</div>' +
+    '<div class="wv">итого <b>' + money(agg.revenue) + '</b> · грязная <b class="' + pmCls(agg.grossMi, 'trip') + '">' + moneyMi(agg.grossMi) + '</b></div></div>' +
+    (dropLines || '<div class="sub">Машин нет</div>');
 }
 
 /* ---------------- Детали рейса из истории ---------------- */
@@ -1180,7 +1170,7 @@ function renderDropList(){
   const list = $('dList'); if (!list) return;
   const t = app.current;
   const onboard = t ? t.cars.filter(c => c.status === 'onboard') : [];
-  $('dEmpty').style.display = onboard.length ? 'none' : 'block';
+  $('dropEmptyMsg').style.display = onboard.length ? 'none' : 'block';
   list.innerHTML = onboard.map(c =>
     '<div class="onboard-row"><div class="caricon">🚗</div><div class="grow"><div class="name">' + esc(c.name) + '</div>' +
     '<div class="meta">' + (c.pickupLabel ? esc(c.pickupLabel) + ' · ' : '') + 'пикап: одометр ' + Number(c.pickupOdo).toLocaleString('en-US') + '</div></div>' +
@@ -1189,7 +1179,7 @@ function renderDropList(){
     b.addEventListener('click', () => {
       selectedDropCarId = b.getAttribute('data-drop');
       $('dOdo').value = suggestedOdo(); showErr('dErr', '');
-      $('dList').style.display = 'none'; $('dEmpty').style.display = 'none'; $('dCancelList').style.display = 'none';
+      $('dList').style.display = 'none'; $('dropEmptyMsg').style.display = 'none'; $('dCancelList').style.display = 'none';
       $('dFields').style.display = 'block';
       captureGeo('drop'); focusSoon($('dOdo'));
     });
