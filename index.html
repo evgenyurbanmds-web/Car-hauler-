@@ -424,7 +424,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 function money(n){ return '$' + Number(n || 0).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 2}); }
 function moneyMi(n){ return '$' + Number(n || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
-function pmCls(v, scale){ if (v == null || !isFinite(v)) return ''; if (scale === 'trip') return v > 2.2 ? 'pm-good' : (v >= 1.5 ? 'pm-mid' : 'pm-bad'); return v >= 1.5 ? 'pm-good' : (v >= 1 ? 'pm-mid' : 'pm-bad'); }
+function pmCls(v, scale){ if (v == null || !isFinite(v)) return ''; if (scale === 'trip') return v > 2.1 ? 'pm-good' : (v >= 1.9 ? 'pm-mid' : 'pm-bad'); if (scale === 'car') return v >= 1.1 ? 'pm-good' : (v >= 0.9 ? 'pm-mid' : 'pm-bad'); return v >= 1.5 ? 'pm-good' : (v >= 1 ? 'pm-mid' : 'pm-bad'); }
 function fmtDate(ts){ try { return new Date(ts).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}); } catch (_) { return ''; } }
 
 const FUEL_LEVELS = [
@@ -722,7 +722,7 @@ function carHtml(car){
     '<div class="name">' + esc(car.name) + '</div>' +
     '<div class="meta">' + route + '<br>' + odoLine + '</div></div>' +
     '<div><div class="price">' + money(car.rate) + '</div>' +
-    (pm != null ? '<div class="permi ' + pmCls(pm, 'low') + '">' + moneyMi(pm) + ' / миля</div>' : '') + '</div><div class="evhint">✎</div></div>';
+    (pm != null ? '<div class="permi ' + pmCls(pm, 'car') + '">' + moneyMi(pm) + ' / миля</div>' : '') + '</div><div class="evhint">✎</div></div>';
 }
 function tripRouteText(t){
   const fp = t.events.find(e => e.type === 'pickup');
@@ -1034,7 +1034,7 @@ function renderDashboard(){
   // Машины недели: только выбранная стрелками неделя — её машины и итог.
   // Чужие недели на этом экране не показываются (решение владельца 2026-12-08).
   const dropLines = agg.drops.map(d => d.delivered
-    ? '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' → ' + esc(d.to || '—') + ' · <b>' + money(d.rate) + '</b>' + (d.pm != null ? ' · ' + Math.round(d.mi) + ' миль · <b class="' + pmCls(d.pm, 'low') + '">' + moneyMi(d.pm) + '/миля</b>' : '') + '</div>'
+    ? '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' → ' + esc(d.to || '—') + ' · <b>' + money(d.rate) + '</b>' + (d.pm != null ? ' · ' + Math.round(d.mi) + ' миль · <b class="' + pmCls(d.pm, 'car') + '">' + moneyMi(d.pm) + '/миля</b>' : '') + '</div>'
     : '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' · на борту · <b>' + money(d.rate) + '</b></div>').join('');
   $('dHistory').innerHTML =
     '<div class="weekhead"><div class="wt">' + weekLabel(sel) + '</div>' +
