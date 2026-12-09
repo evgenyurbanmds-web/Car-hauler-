@@ -949,7 +949,7 @@ function aggregateWeek(wsMs, mode){
       if (dp) {
         out.revenue += num(c.rate);
         out.cars++;
-        out.drops.push({ name: c.name, to: dp.label || c.dropLabel || '', rate: num(c.rate), delivered: true });
+        out.drops.push({ name: c.name, to: dp.label || c.dropLabel || '', rate: num(c.rate), delivered: true, mi: carMiles(c), pm: carPerMile(c) });
       } else {
         out.pendingCars++;
         out.pendingRevenue += num(c.rate);
@@ -1034,7 +1034,7 @@ function renderDashboard(){
   // Машины недели: только выбранная стрелками неделя — её машины и итог.
   // Чужие недели на этом экране не показываются (решение владельца 2026-12-08).
   const dropLines = agg.drops.map(d => d.delivered
-    ? '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' → ' + esc(d.to || '—') + ' · <b>' + money(d.rate) + '</b></div>'
+    ? '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' → ' + esc(d.to || '—') + ' · <b>' + money(d.rate) + '</b>' + (d.pm != null ? ' · ' + Math.round(d.mi) + ' миль · <b class="' + pmCls(d.pm, 'low') + '">' + moneyMi(d.pm) + '/миля</b>' : '') + '</div>'
     : '<div class="sub" style="padding:3px 0">' + esc(d.name) + ' · на борту · <b>' + money(d.rate) + '</b></div>').join('');
   $('dHistory').innerHTML =
     '<div class="weekhead"><div class="wt">' + weekLabel(sel) + '</div>' +
