@@ -899,10 +899,16 @@ function weekLabel(ws){
 /* Неделя считается по СОБЫТИЯМ всех рейсов (включая активный), а не по дате
    старта рейса. Выручка машины относится к неделе её ПИКАПА и засчитывается,
    когда машина выгружена: пока хоть одна машина недели на борту, неделя не
-   закрыта (её сумма и «на борту» видны отдельно). Топливо — по дате заправки,
-   мили отрезка — по дате события, которым отрезок заканчивается. Так один
-   длинный рейс (тур из дома до дома) режется на отчётные недели, а итоги
-   самого рейса по-прежнему видны на экране Trip и в деталях рейса. */
+   закрыта (её сумма и «на борту» видны отдельно).
+   ГРАНИЦА НЕДЕЛИ (правило владельца, 2026-12-16): неделя заканчивается на
+   последнем дропе своих машин. Машина, сброшенная хоть в понедельник
+   вечером, — ещё прошлая неделя; любое следующее событие после этого дропа
+   (пикап, заправка, мили) — уже новая неделя. Поэтому мили и топливо недели
+   считаются не по календарю, а в окне (последний дроп прошлой недели,
+   последний дроп этой недели]; пока неделя не закрыта, окно открыто вверх.
+   Для недели без пикапов — обычный календарный подсчёт. Так один длинный
+   рейс (тур из дома до дома) режется на отчётные недели, а итоги самого
+   рейса по-прежнему видны на экране Trip и в деталях рейса. */
 function aggregateWeek(wsMs, mode){
   const out = { trips: [], revenue: 0, miles: 0, emptyMiles: 0, fuelCost: 0, profit: 0,
                 grossMi: 0, fuelMi: 0, profitMi: 0, cars: 0,
@@ -910,6 +916,36 @@ function aggregateWeek(wsMs, mode){
                 drops: [], pendingCars: 0, pendingRevenue: 0 };
   const weMs = addDays(new Date(wsMs), 7).getTime();
   const inWeek = ts => ts != null && ts >= wsMs && ts < weMs;
+  // Окно недели по последнему дропу (см. правило выше)
+  const allTrips0 = [];
+  if (app.current) allTrips0.push(app.current);
+  (app.trips || []).forEach(t => allTrips0.push(t));
+  const pwInfo = {};
+  allTrips0.forEach(t => {
+    const evs0 = t.events.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    t.cars.forEach(c => {
+      const pk = evs0.find(e => e.type === 'pickup' && e.carId === c.id);
+      if (!pk) return;
+      const pw = weekStartOf(new Date(pk.ts), mode).getTime();
+      const dp = evs0.find(e => e.type === 'drop' && e.carId === c.id);
+      const info = pwInfo[pw] || (pwInfo[pw] = { allDropped: true, maxDropTs: 0 });
+      if (!dp) info.allDropped = false;
+      else if (dp.ts > info.maxDropTs) info.maxDropTs = dp.ts;
+    });
+  });
+  const pws = Object.keys(pwInfo).map(Number).sort((a, b) => a - b);
+  const hasWindow = pws.indexOf(wsMs) >= 0;
+  let loBound = -Infinity, hiBound = Infinity;
+  if (hasWindow) {
+    let prevClose = -Infinity, runMax = -Infinity;
+    for (const pw of pws) {
+      const info = pwInfo[pw];
+      if (info.allDropped) runMax = Math.max(runMax, info.maxDropTs);
+      if (pw === wsMs) { loBound = prevClose; hiBound = info.allDropped ? runMax : Infinity; }
+      if (info.allDropped) prevClose = runMax;
+    }
+  }
+  const inWin = ts => ts != null && (hasWindow ? (ts > loBound && ts <= hiBound) : inWeek(ts));
   const all = [];
   if (app.current) all.push(app.current);
   (app.trips || []).forEach(t => all.push(t));
@@ -920,7 +956,7 @@ function aggregateWeek(wsMs, mode){
     let onboard = 0, prevOdo = null, contributed = false;
     const evs = t.events.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0));
     evs.forEach(e => {
-      const wk = inWeek(e.ts);
+      const wk = inWin(e.ts);
       if (Number.isFinite(e.odo)) {
         if (prevOdo != null) {
           const d = Math.max(0, e.odo - prevOdo);
